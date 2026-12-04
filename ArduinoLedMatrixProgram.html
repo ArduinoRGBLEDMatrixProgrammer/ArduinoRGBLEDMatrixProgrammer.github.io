@@ -1,0 +1,440 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LED Matrix Editor</title>
+<link rel="icon" href="logo.png">
+
+<style>
+    * { box-sizing: border-box; }
+
+    body {
+        background: #080808;
+        color: white;
+        font-family: Arial, sans-serif;
+        margin: 0;
+        padding: 20px;
+        text-align: center;
+    }
+
+    h1 { color: #aaaaff; }
+
+    button {
+        background: #333;
+        color: white;
+        border: 1px solid #666;
+        border-radius: 6px;
+        padding: 10px 15px;
+        margin: 5px;
+        cursor: pointer;
+    }
+
+    button:hover { background: #555; }
+
+    button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+    }
+
+    #matrix {
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        gap: 5px;
+        width: min(80vw, 480px);
+        aspect-ratio: 1;
+        margin: 25px auto;
+        padding: 8px;
+        background: black;
+        border: 2px solid #444;
+    }
+
+    .pixel {
+        background: #000;
+        border: 1px solid #222;
+        border-radius: 3px;
+        cursor: pointer;
+        min-width: 0;
+        min-height: 0;
+    }
+
+    input[type="color"] {
+        width: 65px;
+        height: 40px;
+        background: transparent;
+        border: none;
+        cursor: pointer;
+    }
+
+    input[type="range"] {
+        accent-color: #8888ff;
+    }
+
+    #status {
+        color: #aaa;
+        min-height: 24px;
+        margin: 15px;
+    }
+
+    .connected { color: #70dd70 !important; }
+    .error { color: #ff7777 !important; }
+    .controls { margin: 15px; }
+
+    #eyedropperButton.active {
+        background: #5555aa;
+        border-color: #aaaaff;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>LED Matrix Editor</h1>
+
+<div class="controls">
+    <button id="connectButton">Connect Arduino</button>
+    <button id="disconnectButton" disabled>Disconnect Arduino</button>
+    <button id="sendButton" disabled>Send to Display</button>
+</div>
+
+<p id="status">Not connected</p>
+
+<div class="controls">
+    <label for="colorPicker">Selected colour:</label>
+    <input type="color" id="colorPicker" value="#ffffff">
+    <button id="eyedropperButton">Pick Colour</button>
+</div>
+
+<div id="matrix"></div>
+
+<div class="controls">
+    <button id="clearButton">Clear</button>
+    <button id="fillButton">Fill</button>
+</div>
+
+<div class="controls">
+    <label for="brightness">Brightness: </label>
+    <input type="range" id="brightness"
+        min="1" max="255" value="35">
+    <span id="brightnessValue">35</span>
+</div>
+
+<script>
+"use strict";
+
+const LED_COUNT = 64;
+const SIZE = 8;
+const BAUD_RATE = 115200;
+
+const matrix = document.getElementById("matrix");
+const colorPicker = document.getElementById("colorPicker");
+const statusText = document.getElementById("status");
+
+const connectButton = document.getElementById("connectButton");
+const disconnectButton = document.getElementById("disconnectButton");
+const sendButton = document.getElementById("sendButton");
+
+const brightnessSlider = document.getElementById("brightness");
+const brightnessValue = document.getElementById("brightnessValue");
+
+const eyedropperButton = document.getElementById("eyedropperButton");
+
+let pixels = Array(LED_COUNT).fill("#000000");
+
+let port = null;
+let writer = null;
+let isSending = false;
+
+// NEW: Eyedropper state
+let eyedropperActive = false;
+
+
+// NEW: EYEDROPPER BUTTON
+
+eyedropperButton.addEventListener("click", () => {
+    eyedropperActive = !eyedropperActive;
+
+    eyedropperButton.textContent = eyedropperActive
+        ? "Pick Colour: ON"
+        : "Pick Colour";
+
+    eyedropperButton.classList.toggle(
+        "active",
+        eyedropperActive
+    );
+});
+
+
+// CREATE THE 8x8 GRID
+
+function createMatrix() {
+    matrix.innerHTML = "";
+
+    for (let i = 0; i < LED_COUNT; i++) {
+        const pixel = document.createElement("div");
+
+        pixel.className = "pixel";
+        pixel.style.backgroundColor = pixels[i];
+
+        pixel.addEventListener("click", () => {
+
+            // NEW: Pick an existing colour
+            if (eyedropperActive) {
+                colorPicker.value = pixels[i];
+
+                eyedropperActive = false;
+                eyedropperButton.textContent = "Pick Colour";
+                eyedropperButton.classList.remove("active");
+
+                statusText.textContent =
+                    "Colour picked: " + pixels[i].toUpperCase();
+
+                statusText.className = "";
+
+                return;
+            }
+
+            // Original drawing behaviour
+            pixels[i] = colorPicker.value;
+            pixel.style.backgroundColor = pixels[i];
+        });
+
+        matrix.appendChild(pixel);
+    }
+}
+
+
+// UPDATE GRID
+
+function updateMatrix() {
+    for (let i = 0; i < LED_COUNT; i++) {
+        matrix.children[i].style.backgroundColor = pixels[i];
+    }
+}
+
+
+// CLEAR ALL PIXELS
+
+document.getElementById("clearButton").addEventListener("click", () => {
+    pixels.fill("#000000");
+    updateMatrix();
+});
+
+
+// FILL ALL PIXELS
+
+document.getElementById("fillButton").addEventListener("click", () => {
+    pixels.fill(colorPicker.value);
+    updateMatrix();
+});
+
+
+// BRIGHTNESS DISPLAY
+
+brightnessSlider.addEventListener("input", () => {
+    brightnessValue.textContent = brightnessSlider.value;
+});
+
+
+// CONNECTION BUTTONS
+
+connectButton.addEventListener("click", connectArduino);
+disconnectButton.addEventListener("click", disconnectArduino);
+
+
+// CONNECT ARDUINO
+
+async function connectArduino() {
+    if (port) {
+        statusText.textContent = "Disconnect the current Arduino first.";
+        statusText.className = "error";
+        return;
+    }
+
+    try {
+        if (!("serial" in navigator)) {
+            throw new Error(
+                "Web Serial is not supported. Use Chrome or Edge over HTTPS or localhost."
+            );
+        }
+
+        statusText.textContent = "Choose your Arduino...";
+        statusText.className = "";
+
+        const selectedPort = await navigator.serial.requestPort();
+
+        await selectedPort.open({
+            baudRate: BAUD_RATE
+        });
+
+        const selectedWriter = selectedPort.writable.getWriter();
+
+        port = selectedPort;
+        writer = selectedWriter;
+
+        statusText.textContent = "Arduino connected!";
+        statusText.className = "connected";
+
+        connectButton.textContent = "Connect Another Arduino";
+        disconnectButton.disabled = false;
+        sendButton.disabled = false;
+
+    } catch (error) {
+        statusText.textContent = "Connection error: " + error.message;
+        statusText.className = "error";
+    }
+}
+
+
+// DISCONNECT ARDUINO
+
+async function disconnectArduino() {
+    if (isSending) {
+        statusText.textContent = "Wait until sending finishes.";
+        statusText.className = "error";
+        return;
+    }
+
+    try {
+        const oldWriter = writer;
+        const oldPort = port;
+
+        writer = null;
+        port = null;
+
+        if (oldWriter) {
+            oldWriter.releaseLock();
+        }
+
+        if (oldPort) {
+            await oldPort.close();
+        }
+
+        connectButton.textContent = "Connect Arduino";
+        disconnectButton.disabled = true;
+        sendButton.disabled = true;
+
+        statusText.textContent = "Disconnected";
+        statusText.className = "";
+
+    } catch (error) {
+        statusText.textContent = "Disconnect error: " + error.message;
+        statusText.className = "error";
+    }
+}
+
+
+// HANDLE PHYSICAL DISCONNECTION
+
+if ("serial" in navigator) {
+    navigator.serial.addEventListener("disconnect", async (event) => {
+        if (event.target !== port) return;
+
+        if (writer) {
+            try {
+                writer.releaseLock();
+            } catch (_) {}
+        }
+
+        writer = null;
+        port = null;
+
+        connectButton.textContent = "Connect Arduino";
+        disconnectButton.disabled = true;
+        sendButton.disabled = true;
+
+        statusText.textContent = "Arduino disconnected.";
+        statusText.className = "error";
+    });
+}
+
+
+// PIXEL MAPPING
+// The first physical LED is top-right.
+// Every alternate row runs in the opposite direction.
+
+function arrangePixels() {
+    const arranged = Array(LED_COUNT).fill("#000000");
+
+    for (let y = 0; y < SIZE; y++) {
+        for (let x = 0; x < SIZE; x++) {
+
+            const physicalX = (y % 2 === 0)
+                ? SIZE - 1 - x
+                : x;
+
+            const logicalIndex = y * SIZE + x;
+            const physicalIndex = y * SIZE + physicalX;
+
+            arranged[physicalIndex] = pixels[logicalIndex];
+        }
+    }
+
+    return arranged;
+}
+
+
+// SEND DRAWING TO ARDUINO
+// UNCHANGED
+
+sendButton.addEventListener("click", sendMatrix);
+
+async function sendMatrix() {
+    if (!writer || !port) {
+        statusText.textContent = "Connect the Arduino first!";
+        statusText.className = "error";
+        return;
+    }
+
+    if (isSending) return;
+
+    isSending = true;
+    sendButton.disabled = true;
+
+    try {
+        statusText.textContent = "Sending drawing...";
+        statusText.className = "";
+
+        const arrangedPixels = arrangePixels();
+
+        const data = arrangedPixels
+            .map(color => color.replace("#", "").toUpperCase())
+            .join(",") + "\n";
+
+        const encoder = new TextEncoder();
+
+        await writer.write(encoder.encode(data));
+
+        statusText.textContent = "Drawing sent to display!";
+        statusText.className = "connected";
+
+    } catch (error) {
+        statusText.textContent = "Send failed: " + error.message;
+        statusText.className = "error";
+
+    } finally {
+        isSending = false;
+        sendButton.disabled = !writer;
+    }
+}
+
+
+// START THE EDITOR
+
+createMatrix();
+
+
+// CLEAN UP WHEN PAGE CLOSES
+
+window.addEventListener("pagehide", () => {
+    if (writer) {
+        try {
+            writer.releaseLock();
+        } catch (_) {}
+    }
+});
+</script>
+
+</body>
+</html>

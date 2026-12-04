@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arduino RGB LED Matrix Programmer</title>
+    <link rel="icon" href="logo.png">
+</head>
+<body>
+    <button class="ButtonCss" id="launch">Launch Program</button>
+    <button class="ButtonCss" id="readme">README</button>
+    <button class="ButtonCss" id="ArduinoCode">Arduino Code</button>
+    <script>
+        window.open("ArduinoLedMatrixProgram.html","ArduinoLedMatrixProgramPopup","width=1000,height=1000");
+
+        document.getElementById("launch").addEventListener("click",launch);
+        function launch(){
+            window.open("ArduinoLedMatrixProgram.html","ArduinoLedMatrixProgramPopup","width=1000,height=1000");
+        }
+
+        document.getElementById("readme").addEventListener("click",readme);
+        function readme(){
+            window.open("README.html","ArduinoLedMatrixProgramPopup","width=1000,height=1000");
+        }
+
+        document.getElementById("ArduinoCode").addEventListener("click",ArduinoCode);
+        function ArduinoCode(){
+            window.open("ArduinoCode.html","ArduinoLedMatrixProgramPopup","width=1000,height=1000");
+        }
+    </script>
+    <style>
+        body{
+            background-color: black;
+            color: white;
+        }
+        #launch{
+            background-color: gray;
+            color: black;
+            width: 100px;
+            height: 50px;
+
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        #readme{
+            background-color: gray;
+            color: black;
+            width: 100px;
+            height: 50px;
+
+            position: fixed;
+            top: 50%;
+            left: 33.33%;
+            transform: translate(-50%, -50%);
+        }
+        #ArduinoCode{
+            background-color: gray;
+            color: black;
+            width: 100px;
+            height: 50px;
+
+            position: fixed;
+            top: 50%;
+            left: 66.67%;
+            transform: translate(-50%, -50%);
+        }
+    </style>
+</body>
+</html>

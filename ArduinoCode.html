@@ -1,0 +1,303 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arduino LED Matrix Programs</title>
+<link rel="icon" href="logo.png">
+
+<style>
+    body {
+        background: #111;
+        color: white;
+        font-family: Arial, sans-serif;
+        max-width: 1000px;
+        margin: 30px auto;
+        padding: 20px;
+    }
+
+    h1, h2 {
+        color: #66aaff;
+    }
+
+    button {
+        background: #2878c8;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        padding: 12px 18px;
+        margin: 5px;
+        cursor: pointer;
+        font-size: 15px;
+    }
+
+    button:hover {
+        background: #4095ed;
+    }
+
+    textarea {
+        width: 100%;
+        height: 450px;
+        box-sizing: border-box;
+        background: #080808;
+        color: #b8e6b8;
+        border: 1px solid #444;
+        border-radius: 6px;
+        padding: 15px;
+        font-family: Consolas, monospace;
+        font-size: 13px;
+        resize: vertical;
+        white-space: pre;
+    }
+
+    .info {
+        background: #1d2b3c;
+        border-left: 4px solid #66aaff;
+        padding: 12px;
+        margin: 20px 0;
+    }
+
+    .warning {
+        background: #382323;
+        border-left: 4px solid #ff5555;
+        padding: 12px;
+        margin: 20px 0;
+    }
+
+    #status {
+        color: #8fdb8f;
+        min-height: 20px;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>Arduino LED Matrix Programs</h1>
+<p>Choose your Arduino board and copy its sketch.</p>
+
+<div>
+    <button onclick="copyCode('r4code')">Copy Uno R4 Minima code</button>
+    <button onclick="copyCode('r3code')">Copy Uno R3 code</button>
+</div>
+
+<p id="status"></p>
+
+<div class="info">
+    <strong>Before uploading:</strong>
+    <ul>
+        <li>Install the Adafruit NeoPixel library in Arduino IDE.</li>
+        <li>Connect matrix DIN to Arduino D6.</li>
+        <li>Connect Arduino GND to the external power supply GND.</li>
+        <li>Use an external regulated 5V supply for the LED matrix.</li>
+        <li>Close the Arduino Serial Monitor before using the web editor.</li>
+    </ul>
+</div>
+
+<h2>Arduino Uno R4 Minima</h2>
+<p>For your Arduino Uno R4 Minima.</p>
+<textarea id="r4code" readonly spellcheck="false">
+// Arduino Uno R4 Minima
+// 8x8 WS2812B LED Matrix
+// Data pin: D6
+// LED count: 64
+
+#include <Adafruit_NeoPixel.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+
+#define LED_PIN 6
+#define LED_COUNT 64
+#define BRIGHTNESS 35
+
+Adafruit_NeoPixel matrix(
+    LED_COUNT,
+    LED_PIN,
+    NEO_GRB + NEO_KHZ800
+);
+
+char input[500];
+int inputPosition = 0;
+
+void setup() {
+    Serial.begin(115200);
+
+    matrix.begin();
+    matrix.setBrightness(BRIGHTNESS);
+    matrix.clear();
+    matrix.show();
+}
+
+void loop() {
+    while (Serial.available() > 0) {
+        char incoming = Serial.read();
+
+        if (incoming == '\n') {
+            input[inputPosition] = '\0';
+            processColors(input);
+            inputPosition = 0;
+        }
+        else if (incoming != '\r') {
+            if (inputPosition < sizeof(input) - 1) {
+                input[inputPosition++] = incoming;
+            } else {
+                inputPosition = 0;
+            }
+        }
+    }
+}
+
+void processColors(char *data) {
+    uint32_t colors[LED_COUNT];
+    int count = 0;
+
+    char *token = strtok(data, ",");
+
+    while (token != NULL && count < LED_COUNT) {
+        if (strlen(token) != 6) {
+            return;
+        }
+
+        for (int i = 0; i < 6; i++) {
+            if (!isxdigit((unsigned char)token[i])) {
+                return;
+            }
+        }
+
+        colors[count] = strtoul(token, NULL, 16);
+        count++;
+
+        token = strtok(NULL, ",");
+    }
+
+    if (count != LED_COUNT || token != NULL) {
+        return;
+    }
+
+    for (int i = 0; i < LED_COUNT; i++) {
+        matrix.setPixelColor(i, colors[i]);
+    }
+
+    matrix.show();
+}
+</textarea>
+
+<h2>Arduino Uno R3</h2>
+<p>For the classic Arduino Uno R3.</p>
+<textarea id="r3code" readonly spellcheck="false">
+// Arduino Uno R3
+// 8x8 WS2812B LED Matrix
+// Data pin: D6
+// LED count: 64
+
+#include <Adafruit_NeoPixel.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+
+#define LED_PIN 6
+#define LED_COUNT 64
+#define BRIGHTNESS 35
+
+Adafruit_NeoPixel matrix(
+    LED_COUNT,
+    LED_PIN,
+    NEO_GRB + NEO_KHZ800
+);
+
+char input[500];
+int inputPosition = 0;
+
+void setup() {
+    Serial.begin(115200);
+
+    matrix.begin();
+    matrix.setBrightness(BRIGHTNESS);
+    matrix.clear();
+    matrix.show();
+}
+
+void loop() {
+    while (Serial.available() > 0) {
+        char incoming = Serial.read();
+
+        if (incoming == '\n') {
+            input[inputPosition] = '\0';
+            processColors(input);
+            inputPosition = 0;
+        }
+        else if (incoming != '\r') {
+            if (inputPosition < sizeof(input) - 1) {
+                input[inputPosition++] = incoming;
+            } else {
+                inputPosition = 0;
+            }
+        }
+    }
+}
+
+void processColors(char *data) {
+    uint32_t colors[LED_COUNT];
+    int count = 0;
+
+    char *token = strtok(data, ",");
+
+    while (token != NULL && count < LED_COUNT) {
+        if (strlen(token) != 6) {
+            return;
+        }
+
+        for (int i = 0; i < 6; i++) {
+            if (!isxdigit((unsigned char)token[i])) {
+                return;
+            }
+        }
+
+        colors[count] = strtoul(token, NULL, 16);
+        count++;
+
+        token = strtok(NULL, ",");
+    }
+
+    if (count != LED_COUNT || token != NULL) {
+        return;
+    }
+
+    for (int i = 0; i < LED_COUNT; i++) {
+        matrix.setPixelColor(i, colors[i]);
+    }
+
+    matrix.show();
+}
+</textarea>
+
+<div class="warning">
+    <strong>Power warning:</strong>
+    Do not power all 64 LEDs from the Arduino 5V pin. Use a suitable external 5V supply and connect its GND to Arduino GND.
+</div>
+
+<script>
+async function copyCode(id) {
+    const code = document.getElementById(id).value;
+    const status = document.getElementById("status");
+
+    try {
+        await navigator.clipboard.writeText(code);
+        status.textContent = "Code copied successfully!";
+    } catch (error) {
+        const area = document.getElementById(id);
+        area.select();
+        area.setSelectionRange(0, area.value.length);
+
+        const copied = document.execCommand("copy");
+        status.textContent = copied
+            ? "Code copied successfully!"
+            : "Copy failed. Select and copy the code manually.";
+    }
+}
+</script>
+
+</body>
+</html>

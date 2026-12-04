@@ -1,0 +1,156 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arduino LED Matrix - Pinout</title>
+<link rel="icon" href="logo.png">
+
+<style>
+body {
+    background: #111;
+    color: white;
+    font-family: Arial, sans-serif;
+    max-width: 800px;
+    margin: 40px auto;
+    padding: 20px;
+}
+
+h1, h2 { color: #66aaff; }
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 15px 0;
+}
+
+th, td {
+    border: 1px solid #444;
+    padding: 12px;
+    text-align: left;
+}
+
+th { background: #252525; }
+
+tr:nth-child(even) { background: #1c1c1c; }
+
+code {
+    background: #292929;
+    padding: 3px 6px;
+    border-radius: 4px;
+}
+
+.warning, .info {
+    padding: 12px;
+    margin: 15px 0;
+}
+
+.warning {
+    background: #382323;
+    border-left: 4px solid #ff5555;
+}
+
+.info {
+    background: #1d2b3c;
+    border-left: 4px solid #66aaff;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Arduino LED Matrix – Pinout</h1>
+
+<h2>Hardware</h2>
+<ul>
+    <li>Arduino Uno R4 Minima</li>
+    <li>8×8 RGB LED Matrix</li>
+    <li>External regulated 5V power supply</li>
+</ul>
+
+<h2>Pin connections</h2>
+
+<table>
+<tr>
+    <th>Matrix connection</th>
+    <th>Connect to</th>
+</tr>
+<tr>
+    <td>5V (middle connector)</td>
+    <td>External 5V positive (+)</td>
+</tr>
+<tr>
+    <td>GND (middle connector)</td>
+    <td>External power negative (−)</td>
+</tr>
+<tr>
+    <td>GND (next to DIN)</td>
+    <td>External power negative (−)</td>
+</tr>
+<tr>
+    <td>DIN</td>
+    <td>Arduino Digital Pin 6</td>
+</tr>
+<tr>
+    <td>DOUT</td>
+    <td>Next matrix DIN (optional)</td>
+</tr>
+</table>
+
+<h2>Power connections</h2>
+
+<div class="info">
+    The middle connector supplies power to the matrix.
+    The GND next to DIN must also be connected to the common ground.
+</div>
+
+<ul>
+    <li>External 5V positive → Middle connector 5V</li>
+    <li>External 5V negative → Middle connector GND</li>
+    <li>External 5V negative → GND next to DIN</li>
+    <li>External 5V negative → Arduino GND</li>
+</ul>
+
+<h2>Data connection</h2>
+<p>Arduino D6 → Matrix DIN</p>
+
+<h2>Optional protection</h2>
+<ul>
+    <li>470Ω resistor between Arduino D6 and matrix DIN.</li>
+    <li>1000µF capacitor across matrix 5V and GND.</li>
+</ul>
+
+<h2>Daisy chaining</h2>
+<p>Matrix 1 DOUT → Matrix 2 DIN</p>
+<p>Both matrices share the same 5V and GND supply.</p>
+
+<h2>Software</h2>
+<ul>
+    <li>Arduino IDE</li>
+    <li>Adafruit NeoPixel library</li>
+    <li>Baud rate: 115200</li>
+    <li>Data pin: D6</li>
+    <li>LED count: 64</li>
+    <li>LED format: NEO_GRB + NEO_KHZ800</li>
+</ul>
+
+<div class="warning">
+    <strong>IMPORTANT</strong>
+    <ul>
+        <li>Never power all 64 LEDs through the Arduino 5V pin.</li>
+        <li>Use a regulated 5V supply with sufficient current.</li>
+        <li>Check polarity before connecting power.</li>
+        <li>Connect all grounds together.</li>
+    </ul>
+</div>
+
+<h2>LED arrangement</h2>
+<p>
+The Arduino sketch assumes a serpentine (zigzag) LED arrangement.
+If the displayed image is mirrored or rotated, adjust the pixel mapping
+in the sketch.
+</p>
+
+</body>
+</html>
