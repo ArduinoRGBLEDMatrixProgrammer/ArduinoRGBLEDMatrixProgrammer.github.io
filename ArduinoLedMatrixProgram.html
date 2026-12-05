@@ -248,8 +248,9 @@ function updateBrightnessDisplay() {
 }
 
 brightnessSlider.addEventListener("input", () => {
+    // Only update the number while sliding.
+    // The Arduino changes brightness when Send to Display is pressed.
     updateBrightnessDisplay();
-    sendBrightness();
 });
 
 async function sendBrightness() {
@@ -380,10 +381,6 @@ async function importDrawing() {
         updateBrightnessDisplay();
         updateMatrix();
 
-        if (writer && port) {
-            await sendBrightness();
-        }
-
         statusText.textContent =
             "Drawing imported! Press Send to Display to show it on the matrix.";
         statusText.className = "connected";
@@ -441,8 +438,6 @@ async function connectArduino() {
         connectButton.textContent = "Connect Another Arduino";
         disconnectButton.disabled = false;
         sendButton.disabled = false;
-
-        await sendBrightness();
 
     } catch (error) {
         statusText.textContent =
@@ -563,6 +558,9 @@ async function sendMatrix() {
     try {
         statusText.textContent = "Sending drawing...";
         statusText.className = "";
+
+        // Apply the selected brightness only when sending the drawing.
+        await sendBrightness();
 
         const arrangedPixels = arrangePixels();
 
