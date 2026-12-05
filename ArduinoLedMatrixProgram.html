@@ -122,6 +122,11 @@ input[type="range"] {
 </div>
 
 <div class="controls">
+    <label for="drawingName">Drawing name:</label>
+    <input type="text" id="drawingName" value="my-drawing" maxlength="60" placeholder="Enter a drawing name">
+</div>
+
+<div class="controls">
     <button id="exportButton">Export Drawing</button>
     <button id="importButton">Import Drawing</button>
     <input type="file" id="importFile" accept=".json,application/json" hidden>
@@ -149,6 +154,7 @@ const eyedropperButton = document.getElementById("eyedropperButton");
 const exportButton = document.getElementById("exportButton");
 const importButton = document.getElementById("importButton");
 const importFile = document.getElementById("importFile");
+const drawingNameInput = document.getElementById("drawingName");
 
 let pixels = Array(LED_COUNT).fill("#000000");
 
@@ -277,8 +283,17 @@ async function sendBrightness() {
 exportButton.addEventListener("click", exportDrawing);
 
 function exportDrawing() {
+    const drawingName = drawingNameInput.value.trim() || "my-drawing";
+    const safeName = drawingName
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9_-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 60) || "my-drawing";
+
     const drawing = {
         format: "arduino-rgb-led-matrix",
+        name: drawingName,
         width: SIZE,
         height: SIZE,
         brightness: Number(brightnessSlider.value),
@@ -294,7 +309,7 @@ function exportDrawing() {
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = "led-matrix-drawing.json";
+    link.download = "led-matrix-drawing-" + safeName + ".json";
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -355,6 +370,11 @@ async function importDrawing() {
         }
 
         pixels = drawing.pixels.map(color => color.toLowerCase());
+
+        // Restore the saved drawing name when the JSON contains one.
+        if (typeof drawing.name === "string" && drawing.name.trim()) {
+            drawingNameInput.value = drawing.name.slice(0, 60);
+        }
 
         brightnessSlider.value = importedBrightness;
         updateBrightnessDisplay();
