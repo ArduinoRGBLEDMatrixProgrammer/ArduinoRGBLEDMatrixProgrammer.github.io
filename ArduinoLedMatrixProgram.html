@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8,83 +7,85 @@
 <link rel="icon" href="logo.png">
 
 <style>
-    * { box-sizing: border-box; }
+* { box-sizing: border-box; }
 
-    body {
-        background: #080808;
-        color: white;
-        font-family: Arial, sans-serif;
-        margin: 0;
-        padding: 20px;
-        text-align: center;
-    }
+body {
+    background: #080808;
+    color: white;
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 20px;
+    text-align: center;
+}
 
-    h1 { color: #aaaaff; }
+h1 { color: #aaaaff; }
 
-    button {
-        background: #333;
-        color: white;
-        border: 1px solid #666;
-        border-radius: 6px;
-        padding: 10px 15px;
-        margin: 5px;
-        cursor: pointer;
-    }
+button {
+    background: #333;
+    color: white;
+    border: 1px solid #666;
+    border-radius: 6px;
+    padding: 10px 15px;
+    margin: 5px;
+    cursor: pointer;
+}
 
-    button:hover { background: #555; }
+button:hover { background: #555; }
 
-    button:disabled {
-        opacity: 0.4;
-        cursor: not-allowed;
-    }
+button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
 
-    #matrix {
-        display: grid;
-        grid-template-columns: repeat(8, 1fr);
-        gap: 5px;
-        width: min(80vw, 480px);
-        aspect-ratio: 1;
-        margin: 25px auto;
-        padding: 8px;
-        background: black;
-        border: 2px solid #444;
-    }
+#matrix {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 5px;
+    width: min(80vw, 480px);
+    aspect-ratio: 1;
+    margin: 25px auto;
+    padding: 8px;
+    background: black;
+    border: 2px solid #444;
+}
 
-    .pixel {
-        background: #000;
-        border: 1px solid #222;
-        border-radius: 3px;
-        cursor: pointer;
-        min-width: 0;
-        min-height: 0;
-    }
+.pixel {
+    background: #000;
+    border: 1px solid #222;
+    border-radius: 3px;
+    cursor: pointer;
+    min-width: 0;
+    min-height: 0;
+}
 
-    input[type="color"] {
-        width: 65px;
-        height: 40px;
-        background: transparent;
-        border: none;
-        cursor: pointer;
-    }
+input[type="color"] {
+    width: 65px;
+    height: 40px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+}
 
-    input[type="range"] {
-        accent-color: #8888ff;
-    }
+input[type="range"] {
+    accent-color: #8888ff;
+    width: min(260px, 55vw);
+    vertical-align: middle;
+}
 
-    #status {
-        color: #aaa;
-        min-height: 24px;
-        margin: 15px;
-    }
+#status {
+    color: #aaa;
+    min-height: 24px;
+    margin: 15px;
+}
 
-    .connected { color: #70dd70 !important; }
-    .error { color: #ff7777 !important; }
-    .controls { margin: 15px; }
+.connected { color: #70dd70 !important; }
+.error { color: #ff7777 !important; }
+.controls { margin: 15px; }
 
-    #eyedropperButton.active {
-        background: #5555aa;
-        border-color: #aaaaff;
-    }
+#eyedropperButton.active {
+    background: #5555aa;
+    border-color: #aaaaff;
+}
 </style>
 </head>
 
@@ -120,6 +121,12 @@
     <span id="brightnessValue">35</span>
 </div>
 
+<div class="controls">
+    <button id="exportButton">Export Drawing</button>
+    <button id="importButton">Import Drawing</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+</div>
+
 <script>
 "use strict";
 
@@ -139,18 +146,19 @@ const brightnessSlider = document.getElementById("brightness");
 const brightnessValue = document.getElementById("brightnessValue");
 
 const eyedropperButton = document.getElementById("eyedropperButton");
+const exportButton = document.getElementById("exportButton");
+const importButton = document.getElementById("importButton");
+const importFile = document.getElementById("importFile");
 
 let pixels = Array(LED_COUNT).fill("#000000");
 
 let port = null;
 let writer = null;
 let isSending = false;
-
-// NEW: Eyedropper state
 let eyedropperActive = false;
 
 
-// NEW: EYEDROPPER BUTTON
+// EYEDROPPER
 
 eyedropperButton.addEventListener("click", () => {
     eyedropperActive = !eyedropperActive;
@@ -179,7 +187,6 @@ function createMatrix() {
 
         pixel.addEventListener("click", () => {
 
-            // NEW: Pick an existing colour
             if (eyedropperActive) {
                 colorPicker.value = pixels[i];
 
@@ -191,11 +198,9 @@ function createMatrix() {
                     "Colour picked: " + pixels[i].toUpperCase();
 
                 statusText.className = "";
-
                 return;
             }
 
-            // Original drawing behaviour
             pixels[i] = colorPicker.value;
             pixel.style.backgroundColor = pixels[i];
         });
@@ -230,11 +235,147 @@ document.getElementById("fillButton").addEventListener("click", () => {
 });
 
 
-// BRIGHTNESS DISPLAY
+// BRIGHTNESS
+
+function updateBrightnessDisplay() {
+    brightnessValue.textContent = brightnessSlider.value;
+}
 
 brightnessSlider.addEventListener("input", () => {
-    brightnessValue.textContent = brightnessSlider.value;
+    updateBrightnessDisplay();
+    sendBrightness();
 });
+
+async function sendBrightness() {
+    if (!writer || !port) return;
+
+    const activeWriter = writer;
+    const brightness = Number(brightnessSlider.value);
+    const command = "B:" + brightness + "\n";
+
+    try {
+        await activeWriter.write(
+            new TextEncoder().encode(command)
+        );
+
+        if (writer === activeWriter) {
+            statusText.textContent = "Brightness set to " + brightness + ".";
+            statusText.className = "connected";
+        }
+    } catch (error) {
+        if (writer === activeWriter) {
+            statusText.textContent =
+                "Brightness update failed: " + error.message;
+            statusText.className = "error";
+        }
+    }
+}
+
+
+// EXPORT DRAWING
+
+exportButton.addEventListener("click", exportDrawing);
+
+function exportDrawing() {
+    const drawing = {
+        format: "arduino-rgb-led-matrix",
+        width: SIZE,
+        height: SIZE,
+        brightness: Number(brightnessSlider.value),
+        pixels: pixels
+    };
+
+    const file = new Blob(
+        [JSON.stringify(drawing, null, 2)],
+        { type: "application/json" }
+    );
+
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "led-matrix-drawing.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(url);
+
+    statusText.textContent = "Drawing exported!";
+    statusText.className = "connected";
+}
+
+
+// IMPORT DRAWING
+
+importButton.addEventListener("click", () => {
+    importFile.click();
+});
+
+importFile.addEventListener("change", importDrawing);
+
+async function importDrawing() {
+    const file = importFile.files[0];
+    if (!file) return;
+
+    try {
+        const text = await file.text();
+        const drawing = JSON.parse(text);
+
+        if (
+            drawing.width !== SIZE ||
+            drawing.height !== SIZE ||
+            !Array.isArray(drawing.pixels) ||
+            drawing.pixels.length !== LED_COUNT
+        ) {
+            throw new Error(
+                "This file is not an 8x8 LED matrix drawing."
+            );
+        }
+
+        const validPixels = drawing.pixels.every(
+            color => typeof color === "string" &&
+                     /^#[0-9a-fA-F]{6}$/.test(color)
+        );
+
+        if (!validPixels) {
+            throw new Error("The drawing contains an invalid colour.");
+        }
+
+        const importedBrightness = Number(drawing.brightness);
+
+        if (
+            !Number.isInteger(importedBrightness) ||
+            importedBrightness < 1 ||
+            importedBrightness > 255
+        ) {
+            throw new Error(
+                "The file contains an invalid brightness value."
+            );
+        }
+
+        pixels = drawing.pixels.map(color => color.toLowerCase());
+
+        brightnessSlider.value = importedBrightness;
+        updateBrightnessDisplay();
+        updateMatrix();
+
+        if (writer && port) {
+            await sendBrightness();
+        }
+
+        statusText.textContent =
+            "Drawing imported! Press Send to Display to show it on the matrix.";
+        statusText.className = "connected";
+
+    } catch (error) {
+        statusText.textContent = "Import failed: " + error.message;
+        statusText.className = "error";
+
+    } finally {
+        importFile.value = "";
+    }
+}
 
 
 // CONNECTION BUTTONS
@@ -247,7 +388,8 @@ disconnectButton.addEventListener("click", disconnectArduino);
 
 async function connectArduino() {
     if (port) {
-        statusText.textContent = "Disconnect the current Arduino first.";
+        statusText.textContent =
+            "Disconnect the current Arduino first.";
         statusText.className = "error";
         return;
     }
@@ -280,8 +422,11 @@ async function connectArduino() {
         disconnectButton.disabled = false;
         sendButton.disabled = false;
 
+        await sendBrightness();
+
     } catch (error) {
-        statusText.textContent = "Connection error: " + error.message;
+        statusText.textContent =
+            "Connection error: " + error.message;
         statusText.className = "error";
     }
 }
@@ -291,7 +436,8 @@ async function connectArduino() {
 
 async function disconnectArduino() {
     if (isSending) {
-        statusText.textContent = "Wait until sending finishes.";
+        statusText.textContent =
+            "Wait until sending finishes.";
         statusText.className = "error";
         return;
     }
@@ -319,7 +465,8 @@ async function disconnectArduino() {
         statusText.className = "";
 
     } catch (error) {
-        statusText.textContent = "Disconnect error: " + error.message;
+        statusText.textContent =
+            "Disconnect error: " + error.message;
         statusText.className = "error";
     }
 }
@@ -376,13 +523,14 @@ function arrangePixels() {
 
 
 // SEND DRAWING TO ARDUINO
-// UNCHANGED
+// Existing pixel-printing format and mapping are preserved.
 
 sendButton.addEventListener("click", sendMatrix);
 
 async function sendMatrix() {
     if (!writer || !port) {
-        statusText.textContent = "Connect the Arduino first!";
+        statusText.textContent =
+            "Connect the Arduino first!";
         statusText.className = "error";
         return;
     }
@@ -410,7 +558,8 @@ async function sendMatrix() {
         statusText.className = "connected";
 
     } catch (error) {
-        statusText.textContent = "Send failed: " + error.message;
+        statusText.textContent =
+            "Send failed: " + error.message;
         statusText.className = "error";
 
     } finally {
@@ -423,6 +572,7 @@ async function sendMatrix() {
 // START THE EDITOR
 
 createMatrix();
+updateBrightnessDisplay();
 
 
 // CLEAN UP WHEN PAGE CLOSES
