@@ -89,7 +89,6 @@ textarea {
         <li>Use an external regulated 5V supply for the LED matrix.</li>
         <li>Close the Arduino Serial Monitor before using the web editor.</li>
         <li>The brightness slider sends a separate B:value command to the Arduino.</li>
-        <li>For automatic restore, connect D7 to a signal that goes HIGH, with a pulldown resistor to GND.</li>
     </ul>
 </div>
 
@@ -110,7 +109,6 @@ textarea {
 #include <ctype.h>
 
 #define LED_PIN 6
-#define RESTORE_PIN 7
 #define LED_COUNT 64
 #define BRIGHTNESS 35
 
@@ -137,12 +135,8 @@ int inputPosition = 0;
 uint8_t currentBrightness = BRIGHTNESS;
 char currentName[61] = "Last Drawing";
 
-bool previousRestorePin = LOW;
-
 void setup() {
     Serial.begin(115200);
-
-    pinMode(RESTORE_PIN, INPUT);
 
     matrix.begin();
     matrix.setBrightness(BRIGHTNESS);
@@ -153,14 +147,6 @@ void setup() {
 }
 
 void loop() {
-    bool restorePin = digitalRead(RESTORE_PIN);
-
-    if (restorePin == HIGH && previousRestorePin == LOW) {
-        restoreDrawing();
-    }
-
-    previousRestorePin = restorePin;
-
     while (Serial.available() > 0) {
         char incoming = Serial.read();
 
@@ -370,7 +356,6 @@ void printJSONString(const char *text) {
 #include <ctype.h>
 
 #define LED_PIN 6
-#define RESTORE_PIN 7
 #define LED_COUNT 64
 #define BRIGHTNESS 35
 
@@ -397,12 +382,8 @@ int inputPosition = 0;
 uint8_t currentBrightness = BRIGHTNESS;
 char currentName[61] = "Last Drawing";
 
-bool previousRestorePin = LOW;
-
 void setup() {
     Serial.begin(115200);
-
-    pinMode(RESTORE_PIN, INPUT);
 
     matrix.begin();
     matrix.setBrightness(BRIGHTNESS);
@@ -413,14 +394,6 @@ void setup() {
 }
 
 void loop() {
-    bool restorePin = digitalRead(RESTORE_PIN);
-
-    if (restorePin == HIGH && previousRestorePin == LOW) {
-        restoreDrawing();
-    }
-
-    previousRestorePin = restorePin;
-
     while (Serial.available() > 0) {
         char incoming = Serial.read();
 
