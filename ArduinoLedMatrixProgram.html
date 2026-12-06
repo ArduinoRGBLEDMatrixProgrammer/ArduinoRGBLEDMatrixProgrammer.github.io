@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -86,6 +87,20 @@ input[type="range"] {
     background: #5555aa;
     border-color: #aaaaff;
 }
+
+#restoreButton {
+    background: #454080;
+    border-color: #8888ff;
+}
+
+#restoreButton:hover {
+    background: #5b55aa;
+}
+
+#eraserButton {
+    background: #222;
+    border-color: #999;
+}
 </style>
 </head>
 
@@ -97,6 +112,7 @@ input[type="range"] {
     <button id="connectButton">Connect Arduino</button>
     <button id="disconnectButton" disabled>Disconnect Arduino</button>
     <button id="sendButton" disabled>Send to Display</button>
+    <button id="restoreButton" disabled>Restore Last Drawing</button>
 </div>
 
 <p id="status">Not connected</p>
@@ -110,6 +126,7 @@ input[type="range"] {
 <div id="matrix"></div>
 
 <div class="controls">
+    <button id="eraserButton">Eraser</button>
     <button id="clearButton">Clear</button>
     <button id="fillButton">Fill</button>
 </div>
@@ -123,13 +140,15 @@ input[type="range"] {
 
 <div class="controls">
     <label for="drawingName">Drawing name:</label>
-    <input type="text" id="drawingName" value="my-drawing" maxlength="60" placeholder="Enter a drawing name">
+    <input type="text" id="drawingName" value="my-drawing"
+        maxlength="60" placeholder="Enter a drawing name">
 </div>
 
 <div class="controls">
     <button id="exportButton">Export Drawing</button>
     <button id="importButton">Import Drawing</button>
-    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <input type="file" id="importFile"
+        accept=".json,application/json" hidden>
 </div>
 
 <script>
@@ -146,11 +165,13 @@ const statusText = document.getElementById("status");
 const connectButton = document.getElementById("connectButton");
 const disconnectButton = document.getElementById("disconnectButton");
 const sendButton = document.getElementById("sendButton");
+const restoreButton = document.getElementById("restoreButton");
 
 const brightnessSlider = document.getElementById("brightness");
 const brightnessValue = document.getElementById("brightnessValue");
 
 const eyedropperButton = document.getElementById("eyedropperButton");
+const eraserButton = document.getElementById("eraserButton");
 const exportButton = document.getElementById("exportButton");
 const importButton = document.getElementById("importButton");
 const importFile = document.getElementById("importFile");
@@ -160,8 +181,13 @@ let pixels = Array(LED_COUNT).fill("#000000");
 
 let port = null;
 let writer = null;
+let reader = null;
+let readLoopPromise = null;
+
 let isSending = false;
+let isRestoring = false;
 let eyedropperActive = false;
+let restoreTimeout = null;
 
 
 // EYEDROPPER
@@ -177,6 +203,16 @@ eyedropperButton.addEventListener("click", () => {
         "active",
         eyedropperActive
     );
+});
+
+
+// ERASER
+
+eraserButton.addEventListener("click", () => {
+    colorPicker.value = "#000000";
+
+    statusText.textContent = "Eraser selected!";
+    statusText.className = "";
 });
 
 
@@ -209,6 +245,13 @@ function createMatrix() {
 
             pixels[i] = colorPicker.value;
             pixel.style.backgroundColor = pixels[i];
+        });
+
+        pixel.addEventListener("contextmenu", (event) => {
+            event.preventDefault();
+
+            pixels[i] = "#000000";
+            pixel.style.backgroundColor = "#000000";
         });
 
         matrix.appendChild(pixel);
@@ -248,8 +291,6 @@ function updateBrightnessDisplay() {
 }
 
 brightnessSlider.addEventListener("input", () => {
-    // Only update the number while sliding.
-    // The Arduino changes brightness when Send to Display is pressed.
     updateBrightnessDisplay();
 });
 
@@ -258,24 +299,10 @@ async function sendBrightness() {
 
     const activeWriter = writer;
     const brightness = Number(brightnessSlider.value);
-    const command = "B:" + brightness + "\n";
 
-    try {
-        await activeWriter.write(
-            new TextEncoder().encode(command)
-        );
-
-        if (writer === activeWriter) {
-            statusText.textContent = "Brightness set to " + brightness + ".";
-            statusText.className = "connected";
-        }
-    } catch (error) {
-        if (writer === activeWriter) {
-            statusText.textContent =
-                "Brightness update failed: " + error.message;
-            statusText.className = "error";
-        }
-    }
+    await activeWriter.write(
+        new TextEncoder().encode("B:" + brightness + "\n")
+    );
 }
 
 
@@ -285,6 +312,7 @@ exportButton.addEventListener("click", exportDrawing);
 
 function exportDrawing() {
     const drawingName = drawingNameInput.value.trim() || "my-drawing";
+
     const safeName = drawingName
         .normalize("NFKD")
         .replace(/[\u0300-\u036f]/g, "")
@@ -339,13 +367,14 @@ async function importDrawing() {
         const drawing = JSON.parse(text);
 
         if (
+            drawing.format !== "arduino-rgb-led-matrix" ||
             drawing.width !== SIZE ||
             drawing.height !== SIZE ||
             !Array.isArray(drawing.pixels) ||
             drawing.pixels.length !== LED_COUNT
         ) {
             throw new Error(
-                "This file is not an 8x8 LED matrix drawing."
+                "This file is not a valid 8x8 LED matrix drawing."
             );
         }
 
@@ -365,14 +394,11 @@ async function importDrawing() {
             importedBrightness < 1 ||
             importedBrightness > 255
         ) {
-            throw new Error(
-                "The file contains an invalid brightness value."
-            );
+            throw new Error("The file contains an invalid brightness value.");
         }
 
         pixels = drawing.pixels.map(color => color.toLowerCase());
 
-        // Restore the saved drawing name when the JSON contains one.
         if (typeof drawing.name === "string" && drawing.name.trim()) {
             drawingNameInput.value = drawing.name.slice(0, 60);
         }
@@ -391,6 +417,171 @@ async function importDrawing() {
 
     } finally {
         importFile.value = "";
+    }
+}
+
+
+// RESTORE LAST DRAWING
+
+restoreButton.addEventListener("click", restoreDrawing);
+
+async function restoreDrawing() {
+    if (!writer || !port) {
+        statusText.textContent = "Connect the Arduino first!";
+        statusText.className = "error";
+        return;
+    }
+
+    if (isRestoring) return;
+
+    isRestoring = true;
+    restoreButton.disabled = true;
+
+    try {
+        statusText.textContent = "Requesting saved drawing...";
+        statusText.className = "";
+
+        await writer.write(
+            new TextEncoder().encode("RESTORE\n")
+        );
+
+        restoreTimeout = setTimeout(() => {
+            if (!isRestoring) return;
+
+            isRestoring = false;
+            restoreButton.disabled = !writer;
+
+            statusText.textContent =
+                "No saved drawing was received.";
+            statusText.className = "error";
+        }, 5000);
+
+    } catch (error) {
+        clearTimeout(restoreTimeout);
+        restoreTimeout = null;
+
+        statusText.textContent =
+            "Restore request failed: " + error.message;
+        statusText.className = "error";
+
+        isRestoring = false;
+        restoreButton.disabled = !writer;
+    }
+}
+
+
+// RECEIVE DRAWING FROM ARDUINO
+
+function handleArduinoMessage(line) {
+    line = line.trim();
+
+    if (!line) return;
+
+    try {
+        const drawing = JSON.parse(line);
+
+        if (
+            drawing.format !== "arduino-rgb-led-matrix" ||
+            drawing.width !== SIZE ||
+            drawing.height !== SIZE ||
+            !Array.isArray(drawing.pixels) ||
+            drawing.pixels.length !== LED_COUNT
+        ) {
+            return;
+        }
+
+        const validPixels = drawing.pixels.every(
+            color => typeof color === "string" &&
+                     /^#[0-9a-fA-F]{6}$/.test(color)
+        );
+
+        if (!validPixels) {
+            statusText.textContent =
+                "Arduino sent an invalid drawing.";
+            statusText.className = "error";
+            return;
+        }
+
+        const restoredBrightness = Number(drawing.brightness);
+
+        if (
+            !Number.isInteger(restoredBrightness) ||
+            restoredBrightness < 1 ||
+            restoredBrightness > 255
+        ) {
+            statusText.textContent =
+                "Arduino sent an invalid brightness value.";
+            statusText.className = "error";
+            return;
+        }
+
+        pixels = drawing.pixels.map(color => color.toLowerCase());
+
+        if (typeof drawing.name === "string") {
+            drawingNameInput.value = drawing.name.slice(0, 60);
+        }
+
+        brightnessSlider.value = restoredBrightness;
+
+        updateBrightnessDisplay();
+        updateMatrix();
+
+        statusText.textContent = "Retrieved Drawing!";
+        statusText.className = "connected";
+
+        clearTimeout(restoreTimeout);
+        restoreTimeout = null;
+
+        isRestoring = false;
+        restoreButton.disabled = !writer;
+
+    } catch (error) {
+        // Ignore incomplete or unrelated serial messages.
+    }
+}
+
+
+// CONTINUOUS SERIAL READER
+
+async function readSerial(activeReader) {
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    try {
+        while (true) {
+            const { value, done } = await activeReader.read();
+
+            if (done) break;
+
+            if (value) {
+                buffer += decoder.decode(value, { stream: true });
+
+                let newlineIndex;
+
+                while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
+                    const line = buffer.slice(0, newlineIndex);
+                    buffer = buffer.slice(newlineIndex + 1);
+
+                    handleArduinoMessage(line);
+                }
+            }
+        }
+
+    } catch (error) {
+        if (port && reader === activeReader) {
+            statusText.textContent =
+                "Serial read error: " + error.message;
+            statusText.className = "error";
+        }
+
+    } finally {
+        try {
+            activeReader.releaseLock();
+        } catch (_) {}
+
+        if (reader === activeReader) {
+            reader = null;
+        }
     }
 }
 
@@ -428,9 +619,13 @@ async function connectArduino() {
         });
 
         const selectedWriter = selectedPort.writable.getWriter();
+        const selectedReader = selectedPort.readable.getReader();
 
         port = selectedPort;
         writer = selectedWriter;
+        reader = selectedReader;
+
+        readLoopPromise = readSerial(selectedReader);
 
         statusText.textContent = "Arduino connected!";
         statusText.className = "connected";
@@ -438,6 +633,7 @@ async function connectArduino() {
         connectButton.textContent = "Connect Another Arduino";
         disconnectButton.disabled = false;
         sendButton.disabled = false;
+        restoreButton.disabled = false;
 
     } catch (error) {
         statusText.textContent =
@@ -450,16 +646,30 @@ async function connectArduino() {
 // DISCONNECT ARDUINO
 
 async function disconnectArduino() {
-    if (isSending) {
+    if (isSending || isRestoring) {
         statusText.textContent =
-            "Wait until sending finishes.";
+            "Wait until the current operation finishes.";
         statusText.className = "error";
         return;
     }
 
     try {
+        const oldReader = reader;
         const oldWriter = writer;
         const oldPort = port;
+
+        if (oldReader) {
+            try {
+                await oldReader.cancel();
+            } catch (_) {}
+        }
+
+        if (readLoopPromise) {
+            await readLoopPromise;
+        }
+
+        reader = null;
+        readLoopPromise = null;
 
         writer = null;
         port = null;
@@ -475,6 +685,7 @@ async function disconnectArduino() {
         connectButton.textContent = "Connect Arduino";
         disconnectButton.disabled = true;
         sendButton.disabled = true;
+        restoreButton.disabled = true;
 
         statusText.textContent = "Disconnected";
         statusText.className = "";
@@ -493,18 +704,32 @@ if ("serial" in navigator) {
     navigator.serial.addEventListener("disconnect", async (event) => {
         if (event.target !== port) return;
 
+        if (reader) {
+            try {
+                await reader.cancel();
+            } catch (_) {}
+        }
+
         if (writer) {
             try {
                 writer.releaseLock();
             } catch (_) {}
         }
 
+        reader = null;
         writer = null;
         port = null;
 
         connectButton.textContent = "Connect Arduino";
         disconnectButton.disabled = true;
         sendButton.disabled = true;
+        restoreButton.disabled = true;
+
+        clearTimeout(restoreTimeout);
+        restoreTimeout = null;
+
+        isRestoring = false;
+        isSending = false;
 
         statusText.textContent = "Arduino disconnected.";
         statusText.className = "error";
@@ -513,8 +738,6 @@ if ("serial" in navigator) {
 
 
 // PIXEL MAPPING
-// The first physical LED is top-right.
-// Every alternate row runs in the opposite direction.
 
 function arrangePixels() {
     const arranged = Array(LED_COUNT).fill("#000000");
@@ -538,7 +761,7 @@ function arrangePixels() {
 
 
 // SEND DRAWING TO ARDUINO
-// Existing pixel-printing format and mapping are preserved.
+// Pixel data remains RRGGBB,RRGGBB,... WITHOUT #.
 
 sendButton.addEventListener("click", sendMatrix);
 
@@ -559,16 +782,25 @@ async function sendMatrix() {
         statusText.textContent = "Sending drawing...";
         statusText.className = "";
 
-        // Apply the selected brightness only when sending the drawing.
+        const encoder = new TextEncoder();
+
+        // Send drawing name first.
+        const drawingName = drawingNameInput.value.trim() || "my-drawing";
+
+        await writer.write(
+            encoder.encode("N:" + drawingName.slice(0, 60) + "\n")
+        );
+
+        // Send brightness.
         await sendBrightness();
 
+        // Existing serpentine pixel mapping remains unchanged.
         const arrangedPixels = arrangePixels();
 
+        // Existing pixel format remains unchanged: NO #.
         const data = arrangedPixels
             .map(color => color.replace("#", "").toUpperCase())
             .join(",") + "\n";
-
-        const encoder = new TextEncoder();
 
         await writer.write(encoder.encode(data));
 
@@ -596,6 +828,16 @@ updateBrightnessDisplay();
 // CLEAN UP WHEN PAGE CLOSES
 
 window.addEventListener("pagehide", () => {
+    if (restoreTimeout) {
+        clearTimeout(restoreTimeout);
+    }
+
+    if (reader) {
+        try {
+            reader.cancel();
+        } catch (_) {}
+    }
+
     if (writer) {
         try {
             writer.releaseLock();
