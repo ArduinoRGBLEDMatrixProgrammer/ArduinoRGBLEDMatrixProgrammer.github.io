@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -88,6 +89,7 @@ textarea {
         <li>Use an external regulated 5V supply for the LED matrix.</li>
         <li>Close the Arduino Serial Monitor before using the web editor.</li>
         <li>The brightness slider sends a separate B:value command to the Arduino.</li>
+        <li>For automatic restore, connect D7 to a signal that goes HIGH, with a pulldown resistor to GND.</li>
     </ul>
 </div>
 
@@ -99,15 +101,20 @@ textarea {
 // 8x8 WS2812B LED Matrix
 // Data pin: D6
 // LED count: 64
+// Saves the last drawing using built-in Data Flash (EEPROM).
 
 #include <Adafruit_NeoPixel.h>
+#include <EEPROM.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 
 #define LED_PIN 6
+#define RESTORE_PIN 7
 #define LED_COUNT 64
 #define BRIGHTNESS 35
+
+#define SAVE_MAGIC 0x4D415452UL
 
 Adafruit_NeoPixel matrix(
     LED_COUNT,
@@ -115,19 +122,45 @@ Adafruit_NeoPixel matrix(
     NEO_GRB + NEO_KHZ800
 );
 
+struct SavedDrawing {
+    uint32_t magic;
+    uint8_t brightness;
+    char name[61];
+    uint8_t pixels[LED_COUNT * 3];
+};
+
+SavedDrawing savedDrawing;
+
 char input[500];
 int inputPosition = 0;
 
+uint8_t currentBrightness = BRIGHTNESS;
+char currentName[61] = "Last Drawing";
+
+bool previousRestorePin = LOW;
+
 void setup() {
     Serial.begin(115200);
+
+    pinMode(RESTORE_PIN, INPUT);
 
     matrix.begin();
     matrix.setBrightness(BRIGHTNESS);
     matrix.clear();
     matrix.show();
+
+    loadDrawing();
 }
 
 void loop() {
+    bool restorePin = digitalRead(RESTORE_PIN);
+
+    if (restorePin == HIGH && previousRestorePin == LOW) {
+        restoreDrawing();
+    }
+
+    previousRestorePin = restorePin;
+
     while (Serial.available() > 0) {
         char incoming = Serial.read();
 
@@ -147,26 +180,32 @@ void loop() {
 }
 
 void processLine(char *data) {
+    if (strcmp(data, "RESTORE") == 0) {
+        restoreDrawing();
+        return;
+    }
+
+    if (data[0] == 'N' && data[1] == ':') {
+        strncpy(currentName, data + 2, sizeof(currentName) - 1);
+        currentName[sizeof(currentName) - 1] = '\0';
+        return;
+    }
+
     if (data[0] == 'B' && data[1] == ':') {
         char *valueText = data + 2;
 
-        if (*valueText == '\0') {
-            return;
-        }
+        if (*valueText == '\0') return;
 
         for (int i = 0; valueText[i] != '\0'; i++) {
-            if (!isdigit((unsigned char)valueText[i])) {
-                return;
-            }
+            if (!isdigit((unsigned char)valueText[i])) return;
         }
 
         long brightness = strtol(valueText, NULL, 10);
 
-        if (brightness < 0 || brightness > 255) {
-            return;
-        }
+        if (brightness < 0 || brightness > 255) return;
 
-        matrix.setBrightness((uint8_t)brightness);
+        currentBrightness = (uint8_t)brightness;
+        matrix.setBrightness(currentBrightness);
         matrix.show();
         return;
     }
@@ -181,14 +220,10 @@ void processColors(char *data) {
     char *token = strtok(data, ",");
 
     while (token != NULL && count < LED_COUNT) {
-        if (strlen(token) != 6) {
-            return;
-        }
+        if (strlen(token) != 6) return;
 
         for (int i = 0; i < 6; i++) {
-            if (!isxdigit((unsigned char)token[i])) {
-                return;
-            }
+            if (!isxdigit((unsigned char)token[i])) return;
         }
 
         colors[count] = strtoul(token, NULL, 16);
@@ -197,15 +232,124 @@ void processColors(char *data) {
         token = strtok(NULL, ",");
     }
 
-    if (count != LED_COUNT || token != NULL) {
-        return;
-    }
+    if (count != LED_COUNT || token != NULL) return;
 
     for (int i = 0; i < LED_COUNT; i++) {
         matrix.setPixelColor(i, colors[i]);
     }
 
     matrix.show();
+    saveDrawing(colors);
+}
+
+void saveDrawing(uint32_t colors[]) {
+    SavedDrawing drawing;
+
+    drawing.magic = SAVE_MAGIC;
+    drawing.brightness = currentBrightness;
+
+    strncpy(drawing.name, currentName, sizeof(drawing.name) - 1);
+    drawing.name[sizeof(drawing.name) - 1] = '\0';
+
+    for (int i = 0; i < LED_COUNT; i++) {
+        drawing.pixels[i * 3]     = (colors[i] >> 16) & 0xFF;
+        drawing.pixels[i * 3 + 1] = (colors[i] >> 8) & 0xFF;
+        drawing.pixels[i * 3 + 2] = colors[i] & 0xFF;
+    }
+
+    savedDrawing = drawing;
+    EEPROM.put(0, drawing);
+}
+
+void loadDrawing() {
+    EEPROM.get(0, savedDrawing);
+
+    if (savedDrawing.magic != SAVE_MAGIC) {
+        savedDrawing.magic = 0;
+    }
+}
+
+void restoreDrawing() {
+    if (savedDrawing.magic != SAVE_MAGIC) {
+        EEPROM.get(0, savedDrawing);
+    }
+
+    if (savedDrawing.magic != SAVE_MAGIC) return;
+
+    currentBrightness = savedDrawing.brightness;
+
+    strncpy(currentName, savedDrawing.name, sizeof(currentName) - 1);
+    currentName[sizeof(currentName) - 1] = '\0';
+
+    matrix.setBrightness(currentBrightness);
+
+    for (int i = 0; i < LED_COUNT; i++) {
+        uint8_t r = savedDrawing.pixels[i * 3];
+        uint8_t g = savedDrawing.pixels[i * 3 + 1];
+        uint8_t b = savedDrawing.pixels[i * 3 + 2];
+
+        matrix.setPixelColor(i, r, g, b);
+    }
+
+    matrix.show();
+
+    sendDrawingJSON();
+}
+
+void sendDrawingJSON() {
+    Serial.print("{\"format\":\"arduino-rgb-led-matrix\"");
+    Serial.print(",\"name\":\"");
+    printJSONString(currentName);
+    Serial.print("\"");
+    Serial.print(",\"width\":8,\"height\":8");
+    Serial.print(",\"brightness\":");
+    Serial.print(currentBrightness);
+    Serial.print(",\"pixels\":[");
+
+    // Convert physical serpentine order back to logical row-major order.
+    // The actual LED output order is not changed.
+
+    for (int y = 0; y < 8; y++) {
+        for (int x = 0; x < 8; x++) {
+            int logicalIndex = y * 8 + x;
+
+            int physicalX = (y % 2 == 0) ? 7 - x : x;
+            int physicalIndex = y * 8 + physicalX;
+
+            if (logicalIndex > 0) Serial.print(",");
+
+            int p = physicalIndex * 3;
+
+            char color[10];
+
+            snprintf(
+                color,
+                sizeof(color),
+                "\"#%02X%02X%02X\"",
+                savedDrawing.pixels[p],
+                savedDrawing.pixels[p + 1],
+                savedDrawing.pixels[p + 2]
+            );
+
+            Serial.print(color);
+        }
+    }
+
+    Serial.println("]}");
+}
+
+void printJSONString(const char *text) {
+    while (*text) {
+        if (*text == '"' || *text == '\\') {
+            Serial.print('\\');
+            Serial.print(*text);
+        }
+        else if ((unsigned char)*text >= 32) {
+            Serial.print(*text);
+        }
+
+        text++;
+    }
 }
 </textarea>
 
@@ -217,15 +361,20 @@ void processColors(char *data) {
 // 8x8 WS2812B LED Matrix
 // Data pin: D6
 // LED count: 64
+// Saves the last drawing using built-in EEPROM.
 
 #include <Adafruit_NeoPixel.h>
+#include <EEPROM.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 
 #define LED_PIN 6
+#define RESTORE_PIN 7
 #define LED_COUNT 64
 #define BRIGHTNESS 35
+
+#define SAVE_MAGIC 0x4D415452UL
 
 Adafruit_NeoPixel matrix(
     LED_COUNT,
@@ -233,19 +382,45 @@ Adafruit_NeoPixel matrix(
     NEO_GRB + NEO_KHZ800
 );
 
+struct SavedDrawing {
+    uint32_t magic;
+    uint8_t brightness;
+    char name[61];
+    uint8_t pixels[LED_COUNT * 3];
+};
+
+SavedDrawing savedDrawing;
+
 char input[500];
 int inputPosition = 0;
 
+uint8_t currentBrightness = BRIGHTNESS;
+char currentName[61] = "Last Drawing";
+
+bool previousRestorePin = LOW;
+
 void setup() {
     Serial.begin(115200);
+
+    pinMode(RESTORE_PIN, INPUT);
 
     matrix.begin();
     matrix.setBrightness(BRIGHTNESS);
     matrix.clear();
     matrix.show();
+
+    loadDrawing();
 }
 
 void loop() {
+    bool restorePin = digitalRead(RESTORE_PIN);
+
+    if (restorePin == HIGH && previousRestorePin == LOW) {
+        restoreDrawing();
+    }
+
+    previousRestorePin = restorePin;
+
     while (Serial.available() > 0) {
         char incoming = Serial.read();
 
@@ -265,26 +440,32 @@ void loop() {
 }
 
 void processLine(char *data) {
+    if (strcmp(data, "RESTORE") == 0) {
+        restoreDrawing();
+        return;
+    }
+
+    if (data[0] == 'N' && data[1] == ':') {
+        strncpy(currentName, data + 2, sizeof(currentName) - 1);
+        currentName[sizeof(currentName) - 1] = '\0';
+        return;
+    }
+
     if (data[0] == 'B' && data[1] == ':') {
         char *valueText = data + 2;
 
-        if (*valueText == '\0') {
-            return;
-        }
+        if (*valueText == '\0') return;
 
         for (int i = 0; valueText[i] != '\0'; i++) {
-            if (!isdigit((unsigned char)valueText[i])) {
-                return;
-            }
+            if (!isdigit((unsigned char)valueText[i])) return;
         }
 
         long brightness = strtol(valueText, NULL, 10);
 
-        if (brightness < 0 || brightness > 255) {
-            return;
-        }
+        if (brightness < 0 || brightness > 255) return;
 
-        matrix.setBrightness((uint8_t)brightness);
+        currentBrightness = (uint8_t)brightness;
+        matrix.setBrightness(currentBrightness);
         matrix.show();
         return;
     }
@@ -299,14 +480,10 @@ void processColors(char *data) {
     char *token = strtok(data, ",");
 
     while (token != NULL && count < LED_COUNT) {
-        if (strlen(token) != 6) {
-            return;
-        }
+        if (strlen(token) != 6) return;
 
         for (int i = 0; i < 6; i++) {
-            if (!isxdigit((unsigned char)token[i])) {
-                return;
-            }
+            if (!isxdigit((unsigned char)token[i])) return;
         }
 
         colors[count] = strtoul(token, NULL, 16);
@@ -315,15 +492,124 @@ void processColors(char *data) {
         token = strtok(NULL, ",");
     }
 
-    if (count != LED_COUNT || token != NULL) {
-        return;
-    }
+    if (count != LED_COUNT || token != NULL) return;
 
     for (int i = 0; i < LED_COUNT; i++) {
         matrix.setPixelColor(i, colors[i]);
     }
 
     matrix.show();
+    saveDrawing(colors);
+}
+
+void saveDrawing(uint32_t colors[]) {
+    SavedDrawing drawing;
+
+    drawing.magic = SAVE_MAGIC;
+    drawing.brightness = currentBrightness;
+
+    strncpy(drawing.name, currentName, sizeof(drawing.name) - 1);
+    drawing.name[sizeof(drawing.name) - 1] = '\0';
+
+    for (int i = 0; i < LED_COUNT; i++) {
+        drawing.pixels[i * 3]     = (colors[i] >> 16) & 0xFF;
+        drawing.pixels[i * 3 + 1] = (colors[i] >> 8) & 0xFF;
+        drawing.pixels[i * 3 + 2] = colors[i] & 0xFF;
+    }
+
+    savedDrawing = drawing;
+    EEPROM.put(0, drawing);
+}
+
+void loadDrawing() {
+    EEPROM.get(0, savedDrawing);
+
+    if (savedDrawing.magic != SAVE_MAGIC) {
+        savedDrawing.magic = 0;
+    }
+}
+
+void restoreDrawing() {
+    if (savedDrawing.magic != SAVE_MAGIC) {
+        EEPROM.get(0, savedDrawing);
+    }
+
+    if (savedDrawing.magic != SAVE_MAGIC) return;
+
+    currentBrightness = savedDrawing.brightness;
+
+    strncpy(currentName, savedDrawing.name, sizeof(currentName) - 1);
+    currentName[sizeof(currentName) - 1] = '\0';
+
+    matrix.setBrightness(currentBrightness);
+
+    for (int i = 0; i < LED_COUNT; i++) {
+        uint8_t r = savedDrawing.pixels[i * 3];
+        uint8_t g = savedDrawing.pixels[i * 3 + 1];
+        uint8_t b = savedDrawing.pixels[i * 3 + 2];
+
+        matrix.setPixelColor(i, r, g, b);
+    }
+
+    matrix.show();
+
+    sendDrawingJSON();
+}
+
+void sendDrawingJSON() {
+    Serial.print("{\"format\":\"arduino-rgb-led-matrix\"");
+    Serial.print(",\"name\":\"");
+    printJSONString(currentName);
+    Serial.print("\"");
+    Serial.print(",\"width\":8,\"height\":8");
+    Serial.print(",\"brightness\":");
+    Serial.print(currentBrightness);
+    Serial.print(",\"pixels\":[");
+
+    // Convert physical serpentine order back to logical row-major order.
+    // The actual LED output order is not changed.
+
+    for (int y = 0; y < 8; y++) {
+        for (int x = 0; x < 8; x++) {
+            int logicalIndex = y * 8 + x;
+
+            int physicalX = (y % 2 == 0) ? 7 - x : x;
+            int physicalIndex = y * 8 + physicalX;
+
+            if (logicalIndex > 0) Serial.print(",");
+
+            int p = physicalIndex * 3;
+
+            char color[10];
+
+            snprintf(
+                color,
+                sizeof(color),
+                "\"#%02X%02X%02X\"",
+                savedDrawing.pixels[p],
+                savedDrawing.pixels[p + 1],
+                savedDrawing.pixels[p + 2]
+            );
+
+            Serial.print(color);
+        }
+    }
+
+    Serial.println("]}");
+}
+
+void printJSONString(const char *text) {
+    while (*text) {
+        if (*text == '"' || *text == '\\') {
+            Serial.print('\\');
+            Serial.print(*text);
+        }
+        else if ((unsigned char)*text >= 32) {
+            Serial.print(*text);
+        }
+
+        text++;
+    }
 }
 </textarea>
 
