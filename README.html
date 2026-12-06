@@ -64,16 +64,17 @@ code {
 
 <h2>Hardware</h2>
 <ul>
-    <li>Arduino Uno R4 Minima</li>
+    <li>Arduino Uno R4 Minima or Uno R3</li>
     <li>8×8 RGB LED Matrix</li>
     <li>External regulated 5V power supply</li>
+    <li>Pulldown resistor for the D7 restore input</li>
 </ul>
 
 <h2>Pin connections</h2>
 
 <table>
 <tr>
-    <th>Matrix connection</th>
+    <th>Matrix / Arduino connection</th>
     <th>Connect to</th>
 </tr>
 <tr>
@@ -96,6 +97,14 @@ code {
     <td>DOUT</td>
     <td>Next matrix DIN (optional)</td>
 </tr>
+<tr>
+    <td>Arduino GND</td>
+    <td>External power negative (−)</td>
+</tr>
+<tr>
+    <td>Arduino D7</td>
+    <td>Restore trigger signal</td>
+</tr>
 </table>
 
 <h2>Power connections</h2>
@@ -115,6 +124,21 @@ code {
 <h2>Data connection</h2>
 <p>Arduino D6 → Matrix DIN</p>
 
+<h2>Restore connection</h2>
+
+<p>Arduino D7 is used as the restore trigger input.</p>
+
+<ul>
+    <li>Connect D7 to a signal that goes HIGH when restoration is requested.</li>
+    <li>Connect a pulldown resistor between D7 and GND.</li>
+    <li>When D7 changes from LOW to HIGH, the Arduino restores the last saved drawing.</li>
+</ul>
+
+<div class="info">
+    The pulldown resistor keeps D7 LOW when no restore signal is present.
+    The restore trigger uses a LOW-to-HIGH transition.
+</div>
+
 <h2>Optional protection</h2>
 <ul>
     <li>470Ω resistor between Arduino D6 and matrix DIN.</li>
@@ -131,9 +155,79 @@ code {
     <li>Adafruit NeoPixel library</li>
     <li>Baud rate: 115200</li>
     <li>Data pin: D6</li>
+    <li>Restore input: D7</li>
     <li>LED count: 64</li>
     <li>LED format: NEO_GRB + NEO_KHZ800</li>
 </ul>
+
+<h2>Saving drawings</h2>
+
+<p>The Arduino automatically saves a drawing when it receives a complete set of 64 pixel colours.</p>
+
+<table>
+<tr>
+    <th>Board</th>
+    <th>Storage</th>
+</tr>
+<tr>
+    <td>Arduino Uno R3</td>
+    <td>Built-in EEPROM</td>
+</tr>
+<tr>
+    <td>Arduino Uno R4 Minima</td>
+    <td>EEPROM-compatible Data Flash</td>
+</tr>
+</table>
+
+<p>The saved information includes:</p>
+<ul>
+    <li>All 64 pixel colours</li>
+    <li>Drawing name</li>
+    <li>Brightness</li>
+</ul>
+
+<div class="info">
+    Saved drawings survive power loss because they are stored in non-volatile memory, not ordinary RAM.
+</div>
+
+<h2>Restoring drawings</h2>
+
+<p>You can restore the last saved drawing in two ways:</p>
+
+<ol>
+    <li>Connect the Arduino to the web editor and click <strong>Restore Last Drawing</strong>.</li>
+    <li>Trigger the D7 input by changing it from LOW to HIGH.</li>
+</ol>
+
+<p>The Arduino sends the restored drawing back to the web editor as JSON, including its name, brightness and pixel colours.</p>
+
+<div class="warning">
+    <strong>IMPORTANT:</strong>
+    Loading the saved data during startup does not automatically light up the matrix. You must trigger restoration using the web editor or D7.
+</div>
+
+<h2>Serial commands</h2>
+
+<table>
+<tr>
+    <th>Command</th>
+    <th>Purpose</th>
+</tr>
+<tr>
+    <td><code>N:name</code></td>
+    <td>Sets the drawing name.</td>
+</tr>
+<tr>
+    <td><code>B:value</code></td>
+    <td>Sets brightness (0–255).</td>
+</tr>
+<tr>
+    <td><code>RESTORE</code></td>
+    <td>Restores the last saved drawing and sends its JSON data.</td>
+</tr>
+</table>
+
+<h2>Power warning</h2>
 
 <div class="warning">
     <strong>IMPORTANT</strong>
