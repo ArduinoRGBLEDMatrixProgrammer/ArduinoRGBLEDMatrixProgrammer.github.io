@@ -1,119 +1,224 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Arduino RGB LED Matrix Programmer</title>
-    <link rel="icon" href="logo.png">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arduino LED Matrix - Pinout</title>
+<link rel="icon" href="logo.png">
+
+<style>
+body {
+    background: #111;
+    color: white;
+    font-family: Arial, sans-serif;
+    max-width: 800px;
+    margin: 40px auto;
+    padding: 20px;
+}
+
+h1, h2 { color: #66aaff; }
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 15px 0;
+}
+
+th, td {
+    border: 1px solid #444;
+    padding: 12px;
+    text-align: left;
+}
+
+th { background: #252525; }
+
+tr:nth-child(even) { background: #1c1c1c; }
+
+code {
+    background: #292929;
+    padding: 3px 6px;
+    border-radius: 4px;
+}
+
+.warning, .info {
+    padding: 12px;
+    margin: 15px 0;
+}
+
+.warning {
+    background: #382323;
+    border-left: 4px solid #ff5555;
+}
+
+.info {
+    background: #1d2b3c;
+    border-left: 4px solid #66aaff;
+}
+</style>
 </head>
+
 <body>
-    <h1 id="title">Arduino RGB LED Matrix Programmer</h1>
-    <button class="ButtonCss" id="launch">Launch Program</button>
-    <button class="ButtonCss" id="readme">README</button>
-    <button class="ButtonCss" id="ArduinoCode">Arduino Code</button>
-    <script>
-        document.getElementById("launch").addEventListener("click",launch);
-        function launch(){
-            window.open("ArduinoLedMatrixProgram.html","ArduinoLedMatrixProgramPopup","width=1000,height=1000");
-        }
 
-        document.getElementById("readme").addEventListener("click",readme);
-        function readme(){
-            window.open("README.html","READMEPopup","width=1000,height=1000");
-        }
+<h1>Arduino LED Matrix – Pinout</h1>
 
-        document.getElementById("ArduinoCode").addEventListener("click",ArduinoCode);
-        function ArduinoCode(){
-            window.open("ArduinoCode.html","AruinoCodePopup","width=1000,height=1000");
-        }
-    </script>
-    <style>
-        body{
-            background-color: black;
-            color: white;
-        }
-        @media (min-width: 769px) {
-            #title{
-                position: fixed;
-                top: 30%;
-                left: 50%;
-                transform: translate(-50%, -50%);
-            }
-            #launch{
-                background-color: gray;
-                color: black;
-                width: 100px;
-                height: 50px;
+<h2>Hardware</h2>
+<ul>
+    <li>Arduino Uno R4 Minima or Uno R3</li>
+    <li>8×8 RGB LED Matrix</li>
+    <li>External regulated 5V power supply</li>
+</ul>
 
-                position: fixed;
-                top: 50%;
-                left: 50%;
-                transform: translate(-50%, -50%);
-            }
-            #readme{
-                background-color: gray;
-                color: black;
-                width: 100px;
-                height: 50px;
+<h2>Pin connections</h2>
 
-                position: fixed;
-                top: 50%;
-                left: 33.33%;
-                transform: translate(-50%, -50%);
-            }
-            #ArduinoCode{
-                background-color: gray;
-                color: black;
-                width: 100px;
-                height: 50px;
+<table>
+<tr>
+    <th>Matrix / Arduino connection</th>
+    <th>Connect to</th>
+</tr>
+<tr>
+    <td>5V (middle connector)</td>
+    <td>External 5V positive (+)</td>
+</tr>
+<tr>
+    <td>GND (middle connector)</td>
+    <td>External power negative (−)</td>
+</tr>
+<tr>
+    <td>GND (next to DIN)</td>
+    <td>External power negative (−)</td>
+</tr>
+<tr>
+    <td>DIN</td>
+    <td>Arduino Digital Pin 6</td>
+</tr>
+<tr>
+    <td>DOUT</td>
+    <td>Next matrix DIN (optional)</td>
+</tr>
+<tr>
+    <td>Arduino GND</td>
+    <td>External power negative (−)</td>
+</tr>
+</table>
 
-                position: fixed;
-                top: 50%;
-                left: 66.67%;
-                transform: translate(-50%, -50%);
-        }
-    }
-    @media (max-width: 768px) {
-            #title{
-                position: fixed;
-                top: 10%;
-                left: 50%;
-                transform: translate(-50%, -50%);
-            }
-            #launch{
-                background-color: gray;
-                color: black;
-                width: 100px;
-                height: 50px;
+<h2>Power connections</h2>
 
-                position: fixed;
-                top: 50%;
-                left: 50%;
-                transform: translate(-50%, -50%);
-            }
-            #readme{
-                background-color: gray;
-                color: black;
-                width: 100px;
-                height: 50px;
+<div class="info">
+    The middle connector supplies power to the matrix.
+    The GND next to DIN must also be connected to the common ground.
+</div>
 
-                position: fixed;
-                top: 66.67%;
-                left: 50%;
-                transform: translate(-50%, -50%);
-            }
-            #ArduinoCode{
-                background-color: gray;
-                color: black;
-                width: 100px;
-                height: 50px;
+<ul>
+    <li>External 5V positive → Middle connector 5V</li>
+    <li>External 5V negative → Middle connector GND</li>
+    <li>External 5V negative → GND next to DIN</li>
+    <li>External 5V negative → Arduino GND</li>
+</ul>
 
-                position: fixed;
-                top: 90%;
-                left: 50%;
-                transform: translate(-50%, -50%);
-        }
-    }
-    </style>
+<h2>Data connection</h2>
+<p>Arduino D6 → Matrix DIN</p>
+
+<h2>Optional protection</h2>
+<ul>
+    <li>470Ω resistor between Arduino D6 and matrix DIN.</li>
+    <li>1000µF capacitor across matrix 5V and GND.</li>
+</ul>
+
+<h2>Daisy chaining</h2>
+<p>Matrix 1 DOUT → Matrix 2 DIN</p>
+<p>Both matrices share the same 5V and GND supply.</p>
+
+<h2>Software</h2>
+<ul>
+    <li>Arduino IDE</li>
+    <li>Adafruit NeoPixel library</li>
+    <li>Baud rate: 115200</li>
+    <li>Data pin: D6</li>
+    <li>LED count: 64</li>
+    <li>LED format: NEO_GRB + NEO_KHZ800</li>
+</ul>
+
+<h2>Saving drawings</h2>
+
+<p>The Arduino automatically saves a drawing when it receives a complete set of 64 pixel colours.</p>
+
+<table>
+<tr>
+    <th>Board</th>
+    <th>Storage</th>
+</tr>
+<tr>
+    <td>Arduino Uno R3</td>
+    <td>Built-in EEPROM</td>
+</tr>
+<tr>
+    <td>Arduino Uno R4 Minima</td>
+    <td>EEPROM-compatible Data Flash</td>
+</tr>
+</table>
+
+<p>The saved information includes:</p>
+<ul>
+    <li>All 64 pixel colours</li>
+    <li>Drawing name</li>
+    <li>Brightness</li>
+</ul>
+
+<div class="info">
+    Saved drawings survive power loss because they are stored in non-volatile memory, not ordinary RAM.
+</div>
+
+<h2>Restoring drawings</h2>
+
+<p>Connect the Arduino to the web editor and click <strong>Restore Last Drawing</strong>.</p>
+
+<p>The Arduino sends the restored drawing back to the web editor as JSON, including its name, brightness and pixel colours.</p>
+
+<div class="warning">
+    <strong>IMPORTANT:</strong>
+    Loading the saved data during startup does not automatically light up the matrix. You must trigger restoration using the web editor.
+</div>
+
+<h2>Serial commands</h2>
+
+<table>
+<tr>
+    <th>Command</th>
+    <th>Purpose</th>
+</tr>
+<tr>
+    <td><code>N:name</code></td>
+    <td>Sets the drawing name.</td>
+</tr>
+<tr>
+    <td><code>B:value</code></td>
+    <td>Sets brightness (0–255).</td>
+</tr>
+<tr>
+    <td><code>RESTORE</code></td>
+    <td>Restores the last saved drawing and sends its JSON data.</td>
+</tr>
+</table>
+
+<h2>Power warning</h2>
+
+<div class="warning">
+    <strong>IMPORTANT</strong>
+    <ul>
+        <li>Never power all 64 LEDs through the Arduino 5V pin.</li>
+        <li>Use a regulated 5V supply with sufficient current.</li>
+        <li>Check polarity before connecting power.</li>
+        <li>Connect all grounds together.</li>
+    </ul>
+</div>
+
+<h2>LED arrangement</h2>
+<p>
+The Arduino sketch assumes a serpentine (zigzag) LED arrangement.
+If the displayed image is mirrored or rotated, adjust the pixel mapping
+in the sketch.
+</p>
+
 </body>
 </html>
